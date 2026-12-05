@@ -5,7 +5,10 @@ import { PageHeader, Spinner, EmptyState, ErrorBanner } from '@/components/ui';
 import { StatusBadge, formatDate } from '@/components/badges';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
 import type { Conference, ConferenceSettings } from '@/types/db';
-import { Users, CalendarDays, ScrollText, Megaphone, Settings, LayoutDashboard } from 'lucide-react';
+import {
+  Users, CalendarDays, ScrollText, Megaphone, Settings, LayoutDashboard,
+  UserCircle, FileText, Gavel, ClipboardList,
+} from 'lucide-react';
 
 export default function ConferenceLayout() {
   const { confId } = useParams<{ confId: string }>();
@@ -35,9 +38,13 @@ export default function ConferenceLayout() {
   const nav = [
     { to: `/conferences/${confId}`, label: 'Overview', icon: LayoutDashboard, end: true, show: true },
     { to: `/conferences/${confId}/committees`, label: 'Committees', icon: ScrollText, show: true },
-    { to: `/conferences/${confId}/delegations`, label: 'Delegations', icon: Users, show: roles.loaded && (roles.isSecretariat || roles.isStaffOverride || roles.conference.length > 0) },
+    { to: `/conferences/${confId}/delegations`, label: 'Delegations', icon: Users, show: roles.loaded },
     { to: `/conferences/${confId}/schedule`, label: 'Schedule', icon: CalendarDays, show: true },
+    { to: `/conferences/${confId}/delegate`, label: 'My workspace', icon: UserCircle, show: roles.loaded },
+    { to: `/conferences/${confId}/resolutions`, label: 'Resolutions', icon: FileText, show: roles.loaded },
+    { to: `/conferences/${confId}/proceedings`, label: 'Proceedings', icon: Gavel, show: roles.loaded },
     { to: `/conferences/${confId}/announcements`, label: 'Announcements', icon: Megaphone, show: true },
+    { to: `/conferences/${confId}/secretariat`, label: 'Secretariat', icon: ClipboardList, show: roles.isSecretariat },
     { to: `/conferences/${confId}/settings`, label: 'Settings', icon: Settings, show: roles.isSecretariat },
   ].filter((n) => n.show);
 

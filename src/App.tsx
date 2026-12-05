@@ -1,6 +1,7 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/context/AuthContext';
 import AppLayout from '@/layouts/AppLayout';
+import Landing from '@/pages/Landing';
 import SignIn from '@/pages/auth/SignIn';
 import SignUp from '@/pages/auth/SignUp';
 import Dashboard from '@/pages/Dashboard';
@@ -11,16 +12,23 @@ import ConferenceLayout from '@/pages/conferences/ConferenceLayout';
 import ConferenceOverview from '@/pages/conferences/ConferenceOverview';
 import ConferenceSettingsPage from '@/pages/conferences/ConferenceSettings';
 import CommitteesPage from '@/pages/conferences/CommitteesPage';
+import DelegationsPage from '@/pages/conferences/DelegationsPage';
+import SchedulePage from '@/pages/conferences/SchedulePage';
+import DelegateWorkspace from '@/pages/conferences/DelegateWorkspace';
+import ResolutionsPage from '@/pages/conferences/ResolutionsPage';
+import ProceedingsPage from '@/pages/conferences/ProceedingsPage';
+import AnnouncementsPage from '@/pages/conferences/AnnouncementsPage';
+import SecretariatPage from '@/pages/conferences/SecretariatPage';
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<Landing />} />
           <Route path="/sign-in" element={<SignIn />} />
           <Route path="/sign-up" element={<SignUp />} />
           <Route element={<AppLayout />}>
-            <Route path="/" element={<Dashboard />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/organisations" element={<OrganisationsPage />} />
             <Route path="/organisations/:orgId" element={<OrganisationDetail />} />
@@ -28,8 +36,16 @@ export default function App() {
             <Route path="/conferences/:confId" element={<ConferenceLayout />}>
               <Route index element={<ConferenceOverview />} />
               <Route path="committees" element={<CommitteesPage />} />
+              <Route path="delegations" element={<DelegationsPage />} />
+              <Route path="schedule" element={<SchedulePage />} />
+              <Route path="delegate" element={<DelegateWorkspace />} />
+              <Route path="resolutions" element={<ResolutionsPage />} />
+              <Route path="proceedings" element={<ProceedingsPage />} />
+              <Route path="announcements" element={<AnnouncementsPage />} />
+              <Route path="secretariat" element={<SecretariatPage />} />
               <Route path="settings" element={<ConferenceSettingsPage />} />
             </Route>
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>
