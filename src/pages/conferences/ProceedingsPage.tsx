@@ -6,8 +6,9 @@ import { StatusBadge } from '@/components/badges';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
 import type { Conference, Committee, CommitteeSession, Delegate, SpeakerEntry, Motion, Attendance } from '@/types/db';
 import { Play, Pause, Check, Trash2, ArrowUp, ArrowDown, Plus, Timer } from 'lucide-react';
+import VotingPanel, { useResolutionsForCommittee } from '@/pages/conferences/VotingPanel';
 
-interface OutletShape { conf: Conference; settings: { speaking_time_seconds: number } | null; roles: ReturnType<typeof useConferenceRoles> }
+interface OutletShape { conf: Conference; settings: { speaking_time_seconds: number; voting_enabled: boolean } | null; roles: ReturnType<typeof useConferenceRoles> }
 
 interface MotionDraft { motion_type: string; description: string }
 
@@ -21,6 +22,7 @@ const MOTION_TYPES = [
 export default function ProceedingsPage() {
   const { confId } = useParams<{ confId: string }>();
   const { settings } = (useOutletContext<OutletShape | undefined>() ?? {}) as Partial<OutletShape>;
+  const votingEnabled = settings?.voting_enabled !== false;
   const roles = useConferenceRoles(confId);
   const [committees, setCommittees] = useState<Committee[]>([]);
   const [activeCommittee, setActiveCommittee] = useState<string>('');
@@ -106,7 +108,14 @@ export default function ProceedingsPage() {
       </div>
 
       {current ? (
-        <ProceedingPanel key={current.id} session={current} editable={Boolean(isChairOfActive)} roles={roles} />
+        <ProceedingPanel
+          key={current.id}
+          session={current}
+          editable={Boolean(isChairOfActive)}
+          roles={roles}
+          conferenceId={confId!}
+          votingEnabled={votingEnabled}
+        />
       ) : (
         <EmptyState title="No sessions for this committee" description="Create a session to open the speakers list, take attendance, and manage motions." />
       )}
@@ -115,11 +124,13 @@ export default function ProceedingsPage() {
 }
 
 function ProceedingPanel({
-  session, editable, roles,
+  session, editable, roles, conferenceId, votingEnabled,
 }: {
   session: CommitteeSession;
   editable: boolean;
   roles: ReturnType<typeof useConferenceRoles>;
+  conferenceId: string;
+  votingEnabled: boolean;
 }) {
   const [entries, setEntries] = useState<SpeakerEntry[]>([]);
   const [delegates, setDelegates] = useState<Delegate[]>([]);
@@ -227,6 +238,8 @@ function ProceedingPanel({
     await loadAll();
   };
 
+  const resolutions = useResolutionsForCommittee(session.committee_id);
+
   return (
     <div className="space-y-6">
       <ErrorBanner message={error} />
@@ -274,6 +287,14 @@ function ProceedingPanel({
           onRemove={removeEntry}
         />
         <div className="space-y-6">
+          <VotingPanel
+            committeeSessionId={session.id}
+            committeeId={session.committee_id}
+            conferenceId={conferenceId}
+            resolutions={resolutions}
+            editable={editable}
+            votingEnabled={votingEnabled}
+          />
           <AttendancePanel delegates={delegates} attendance={attendance} editable={editable} onSet={setAttendanceStatus} />
           <MotionsPanel motions={motions} editable={editable} newMotion={newMotion} setNewMotion={setNewMotion} onRaise={raiseMotion} onDecide={decideMotion} />
         </div>

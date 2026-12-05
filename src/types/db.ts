@@ -344,3 +344,23 @@ export interface MyRoleRow {
   role: string;
   source: 'CONFERENCE' | 'ORG_STAFF' | 'COMMITTEE';
 }
+
+export interface Vote {
+  id: string;
+  committee_session_id: string;
+  resolution_id: string | null;
+  motion_id: string | null;
+  amendment_id: string | null;
+  question: string;
+  status: 'OPEN' | 'CLOSED';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VoteRecord {
+  id: string;
+  vote_id: string;
+  delegate_id: string;
+  choice: 'FOR' | 'AGAINST' | 'ABSTAIN';
+  created_at: string;
+}
