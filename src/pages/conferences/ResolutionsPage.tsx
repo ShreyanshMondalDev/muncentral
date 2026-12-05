@@ -344,6 +344,150 @@ function ResolutionEditor({
           </ul>
         </div>
       )}
+
+      <AmendmentsPanel resolution={resolution} canPropose={true} isStaff={isStaff} />
     </section>
+  );
+}
+
+type Amendment = {
+  id: string;
+  resolution_id: string;
+  amendment_type: 'ADDITIVE' | 'STRIKING' | 'AMENDING';
+  clause_ordinal: number | null;
+  text: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
+  created_at: string;
+};
+
+function AmendmentsPanel({
+  resolution, canPropose, isStaff,
+}: {
+  resolution: Resolution;
+  canPropose: boolean;
+  isStaff: boolean;
+}) {
+  const [amendments, setAmendments] = useState<Amendment[]>([]);
+  const [clauses, setClauses] = useState<ResolutionClause[]>([]);
+  const [draft, setDraft] = useState({ amendment_type: 'ADDITIVE', clause_ordinal: '', text: '' });
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [aRes, cRes] = await Promise.all([
+      supabase.from('amendments').select('*').eq('resolution_id', resolution.id).order('created_at', { ascending: false }),
+      supabase.from('resolution_clauses').select('*').eq('resolution_version_id', activeVersionOf(resolution.id)).order('ordinal'),
+    ]);
+    if (aRes.error) setError(aRes.error.message);
+    setAmendments(aRes.data ?? []);
+    setClauses(cRes.data ?? []);
+  }, [resolution.id]);
+
+  const activeVersionOf = async (resolutionId: string): Promise<string> => {
+    const { data } = await supabase
+      .from('resolution_versions')
+      .select('id')
+      .eq('resolution_id', resolutionId)
+      .order('version', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data?.id ?? '';
+  };
+
+  useEffect(() => { load(); }, [load]);
+
+  const propose = async () => {
+    if (!draft.text.trim()) return;
+    const { data: { user } } = await supabase.auth.getUser();
+    const { error: err } = await supabase.from('amendments').insert({
+      resolution_id: resolution.id,
+      amendment_type: draft.amendment_type,
+      clause_ordinal: draft.clause_ordinal ? Number(draft.clause_ordinal) : null,
+      text: draft.text.trim(),
+      proposed_by: user?.id ?? null,
+    });
+    if (err) setError(err.message);
+    else setDraft({ amendment_type: 'ADDITIVE', clause_ordinal: '', text: '' });
+    await load();
+  };
+
+  const decide = async (id: string, status: 'ACCEPTED' | 'REJECTED') => {
+    const { error: err } = await supabase.from('amendments').update({ status }).eq('id', id);
+    if (err) setError(err.message);
+    await load();
+  };
+
+  const withdraw = async (id: string) => {
+    const { error: err } = await supabase.from('amendments').update({ status: 'WITHDRAWN' }).eq('id', id);
+    if (err) setError(err.message);
+    await load();
+  };
+
+  return (
+    <div className="mt-6 border-t border-navy-100 pt-4">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-navy-500">Amendments</h3>
+      <ErrorBanner message={error} />
+      <ul className="mt-3 space-y-2">
+        {amendments.map((a) => (
+          <li key={a.id} className="flex items-start justify-between gap-2 rounded border border-navy-100 p-3 text-sm">
+            <div>
+              <p className="font-medium text-navy-800">
+                {a.amendment_type}{a.clause_ordinal ? ` · clause ${a.clause_ordinal}` : ''}
+              </p>
+              <p className="text-navy-600">{a.text}</p>
+            </div>
+            <div className="flex items-center gap-1">
+              <StatusBadge status={a.status} />
+              {isStaff && a.status === 'PENDING' && (
+                <>
+                  <button className="btn-ghost btn-sm" onClick={() => decide(a.id, 'ACCEPTED')}>Accept</button>
+                  <button className="btn-ghost btn-sm" onClick={() => decide(a.id, 'REJECTED')}>Reject</button>
+                </>
+              )}
+              {a.status === 'PENDING' && canPropose && (
+                <button className="btn-ghost btn-sm" onClick={() => withdraw(a.id)}>Withdraw</button>
+              )}
+            </div>
+          </li>
+        ))}
+        {amendments.length === 0 && <li className="text-sm text-navy-400">No amendments proposed.</li>}
+      </ul>
+
+      {canPropose && (
+        <div className="mt-3 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <select
+              className="input max-w-40"
+              value={draft.amendment_type}
+              onChange={(e) => setDraft((d) => ({ ...d, amendment_type: e.target.value }))}
+            >
+              <option value="ADDITIVE">Add clause</option>
+              <option value="AMENDING">Amend clause</option>
+              <option value="STRIKING">Strike clause</option>
+            </select>
+            <select
+              className="input max-w-40"
+              value={draft.clause_ordinal}
+              onChange={(e) => setDraft((d) => ({ ...d, clause_ordinal: e.target.value }))}
+            >
+              <option value="">No target clause</option>
+              {clauses.map((c) => (
+                <option key={c.id} value={c.ordinal}>
+                  {c.clause_type === 'PREAMBULATORY' ? 'Pre' : 'Op'} {c.ordinal}
+                </option>
+              ))}
+            </select>
+          </div>
+          <textarea
+            className="input min-h-16"
+            placeholder="Amendment text, e.g. “Insert: further emphasising…”"
+            value={draft.text}
+            onChange={(e) => setDraft((d) => ({ ...d, text: e.target.value }))}
+          />
+          <button className="btn-secondary btn-sm" onClick={propose} disabled={!draft.text.trim()}>
+            Propose amendment
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
