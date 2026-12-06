@@ -19,6 +19,7 @@ import ResolutionsPage from '@/pages/conferences/ResolutionsPage';
 import ProceedingsPage from '@/pages/conferences/ProceedingsPage';
 import AnnouncementsPage from '@/pages/conferences/AnnouncementsPage';
 import SecretariatPage from '@/pages/conferences/SecretariatPage';
+import DelegateVotePage from '@/pages/conferences/DelegateVotePage';
 
 export default function App() {
   return (
@@ -39,6 +40,7 @@ export default function App() {
               <Route path="delegations" element={<DelegationsPage />} />
               <Route path="schedule" element={<SchedulePage />} />
               <Route path="delegate" element={<DelegateWorkspace />} />
+              <Route path="vote" element={<DelegateVotePage />} />
               <Route path="resolutions" element={<ResolutionsPage />} />
               <Route path="proceedings" element={<ProceedingsPage />} />
               <Route path="announcements" element={<AnnouncementsPage />} />

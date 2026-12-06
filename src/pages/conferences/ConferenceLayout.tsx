@@ -7,7 +7,7 @@ import { useConferenceRoles } from '@/hooks/useConferenceRoles';
 import type { Conference, ConferenceSettings } from '@/types/db';
 import {
   Users, CalendarDays, ScrollText, Megaphone, Settings, LayoutDashboard,
-  UserCircle, FileText, Gavel, ClipboardList,
+  UserCircle, FileText, Gavel, ClipboardList, Vote as VoteIcon,
 } from 'lucide-react';
 
 export default function ConferenceLayout() {
@@ -41,6 +41,7 @@ export default function ConferenceLayout() {
     { to: `/conferences/${confId}/delegations`, label: 'Delegations', icon: Users, show: roles.loaded },
     { to: `/conferences/${confId}/schedule`, label: 'Schedule', icon: CalendarDays, show: true },
     { to: `/conferences/${confId}/delegate`, label: 'My workspace', icon: UserCircle, show: roles.loaded },
+    { to: `/conferences/${confId}/vote`, label: 'Vote', icon: VoteIcon, show: roles.loaded },
     { to: `/conferences/${confId}/resolutions`, label: 'Resolutions', icon: FileText, show: roles.loaded },
     { to: `/conferences/${confId}/proceedings`, label: 'Proceedings', icon: Gavel, show: roles.loaded },
     { to: `/conferences/${confId}/announcements`, label: 'Announcements', icon: Megaphone, show: true },
