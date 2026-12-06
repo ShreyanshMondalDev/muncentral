@@ -4,10 +4,13 @@ import { supabase } from '@/lib/supabase';
 import { Spinner, EmptyState, ErrorBanner } from '@/components/ui';
 import { StatusBadge, formatDateTime } from '@/components/badges';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
-import type { Conference, Vote, VoteRecord, Committee } from '@/types/db';
+import type { Conference, Vote, VoteRecord } from '@/types/db';
 import { CheckCircle2, RefreshCw } from 'lucide-react';
 
 interface OutletShape { conf: Conference; settings: { voting_enabled: boolean } | null; roles: ReturnType<typeof useConferenceRoles> }
+
+type VoteRow = Vote & { committee_session?: { committees?: { abbreviation?: string } | null } | null };
+type Tally = { FOR: number; AGAINST: number; ABSTAIN: number };
 
 const CHOICES = [
   { key: 'FOR' as const, label: 'For', classes: 'bg-success-600 hover:bg-success-700 text-white' },
@@ -15,57 +18,88 @@ const CHOICES = [
   { key: 'ABSTAIN' as const, label: 'Abstain', classes: 'bg-navy-600 hover:bg-navy-700 text-white' },
 ];
 
+const emptyTally = (): Tally => ({ FOR: 0, AGAINST: 0, ABSTAIN: 0 });
+
 export default function DelegateVotePage() {
   const { confId } = useParams<{ confId: string }>();
   const { settings } = (useOutletContext<OutletShape | undefined>() ?? {}) as Partial<OutletShape>;
   const roles = useConferenceRoles(confId);
-  const [myVotes, setMyVotes] = useState<Array<Vote & { committee?: { abbreviation: string } | null }>>([]);
+  const [votes, setVotes] = useState<VoteRow[]>([]);
   const [myRecords, setMyRecords] = useState<Record<string, VoteRecord>>({});
+  const [tallies, setTallies] = useState<Record<string, Tally>>({});
+  const [totalDelegates, setTotalDelegates] = useState<number | null>(null);
   const [myDelegateId, setMyDelegateId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [voting, setVoting] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (showSpinner: boolean) => {
     if (!confId) return;
-    setError(null);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    const { data: del } = await supabase
+
+    const delRes = supabase
       .from('delegates')
       .select('id')
       .eq('conference_id', confId)
       .eq('linked_user_id', user.id)
       .maybeSingle();
-    setMyDelegateId(del?.id ?? null);
 
-    const { data: votes, error: vErr } = await supabase
+    const countRes = totalDelegates === null
+      ? supabase.from('delegates').select('id', { count: 'exact', head: true }).eq('conference_id', confId)
+      : null;
+
+    const votesRes = supabase
       .from('votes')
-      .select('*, committee:committee_sessions!inner(committee_id, committees(abbreviation)), committees(abbreviation)')
+      .select('*, committee_session:committee_sessions!inner(committees(abbreviation))')
       .eq('committee_sessions.committees.conference_id', confId)
       .order('created_at', { ascending: false });
+
+    const [{ data: del }, countData, { data: voteRows, error: vErr }] = await Promise.all([delRes, countRes, votesRes]);
     if (vErr) {
       setError(vErr.message);
-      setMyVotes([]);
-    } else {
-      setMyVotes((votes as unknown as typeof myVotes) ?? []);
+      setVotes([]);
+      if (showSpinner) setLoading(false);
+      return;
     }
+    setVotes((voteRows as unknown as VoteRow[]) ?? []);
+    setMyDelegateId(del?.id ?? null);
+    if (countData && typeof countData.count === 'number') setTotalDelegates(countData.count);
 
-    if (del?.id) {
-      const { data: recs } = await supabase
-        .from('vote_records')
-        .select('*')
-        .eq('delegate_id', del.id);
-      const map: Record<string, VoteRecord> = {};
-      for (const r of recs ?? []) map[r.vote_id] = r;
-      setMyRecords(map);
-    } else {
-      setMyRecords({});
+    const ids = (voteRows ?? []).map((v) => v.id);
+    const [recsAll, recsMine] = await Promise.all([
+      ids.length > 0
+        ? supabase.from('vote_records').select('vote_id, choice').in('vote_id', ids)
+        : Promise.resolve({ data: [] as { vote_id: string; choice: 'FOR' | 'AGAINST' | 'ABSTAIN' }[] | null, error: null }),
+      del?.id
+        ? supabase.from('vote_records').select('*').eq('delegate_id', del.id)
+        : Promise.resolve({ data: null as VoteRecord[] | null, error: null }),
+    ]);
+
+    const map: Record<string, Tally> = {};
+    for (const r of (recsAll.data ?? []) as Array<{ vote_id: string; choice: 'FOR' | 'AGAINST' | 'ABSTAIN' }>) {
+      const t = map[r.vote_id] ?? emptyTally();
+      t[r.choice] += 1;
+      map[r.vote_id] = t;
     }
-    setLoading(false);
-  }, [confId]);
+    setTallies(map);
 
-  useEffect(() => { load(); }, [load]);
+    const mine: Record<string, VoteRecord> = {};
+    for (const r of recsMine.data ?? []) mine[r.vote_id] = r;
+    setMyRecords(mine);
+    setError(null);
+    if (showSpinner) setLoading(false);
+  }, [confId, totalDelegates]);
+
+  useEffect(() => { load(true); }, [load]);
+
+  // Live tally: poll while any vote is open so counts update as delegates vote.
+  const hasOpenVote = votes.some((v) => v.status === 'OPEN');
+  useEffect(() => {
+    if (!hasOpenVote) return;
+    const t = setInterval(() => { load(false); }, 5000);
+    return () => clearInterval(t);
+  }, [hasOpenVote, load]);
 
   const cast = async (voteId: string, choice: 'FOR' | 'AGAINST' | 'ABSTAIN') => {
     setVoting(voteId);
@@ -81,7 +115,7 @@ export default function DelegateVotePage() {
           : err.message,
       );
     }
-    await load();
+    await load(false);
     setVoting(null);
   };
 
@@ -96,8 +130,8 @@ export default function DelegateVotePage() {
   }
   if (loading) return <Spinner label="Loading votes…" />;
 
-  const openVotes = myVotes.filter((v) => v.status === 'OPEN');
-  const closedVotes = myVotes.filter((v) => v.status === 'CLOSED');
+  const openVotes = votes.filter((v) => v.status === 'OPEN');
+  const closedVotes = votes.filter((v) => v.status === 'CLOSED');
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -115,12 +149,32 @@ export default function DelegateVotePage() {
       )}
 
       <section>
-        <h2 className="mb-3 font-serif text-lg font-semibold">Open votes</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="font-serif text-lg font-semibold">Open votes</h2>
+          {hasOpenVote && (
+            <span className="flex items-center gap-1.5 text-xs font-medium text-success-700">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-500 opacity-75" aria-hidden />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-success-600" aria-hidden />
+              </span>
+              Live tally
+            </span>
+          )}
+        </div>
         {openVotes.length === 0 ? (
           <p className="text-sm text-navy-400">No votes are open right now. This page updates when your chair opens one.</p>
         ) : (
           openVotes.map((v) => (
-            <VoteCard key={v.id} vote={v} myRecord={myRecords[v.id]} canVote={Boolean(myDelegateId)} voting={voting === v.id} onCast={cast} />
+            <VoteCard
+              key={v.id}
+              vote={v}
+              tally={tallies[v.id] ?? emptyTally()}
+              expected={totalDelegates}
+              myRecord={myRecords[v.id]}
+              canVote={Boolean(myDelegateId)}
+              voting={voting === v.id}
+              onCast={cast}
+            />
           ))
         )}
       </section>
@@ -130,15 +184,18 @@ export default function DelegateVotePage() {
           <h2 className="mb-3 font-serif text-lg font-semibold">Closed votes</h2>
           <ul className="space-y-2">
             {closedVotes.map((v) => (
-              <li key={v.id} className="card flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
-                <div>
-                  <p className="font-medium text-navy-900">{v.question}</p>
-                  <p className="text-xs text-navy-400">{formatDateTime(v.created_at)}</p>
+              <li key={v.id} className="card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-medium text-navy-900">{v.question}</p>
+                    <p className="text-xs text-navy-400">{formatDateTime(v.created_at)}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {myRecords[v.id] && <span className="badge bg-navy-100 text-navy-700">You voted {myRecords[v.id].choice.toLowerCase()}</span>}
+                    <StatusBadge status={v.status} />
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {myRecords[v.id] && <span className="badge bg-navy-100 text-navy-700">You voted {myRecords[v.id].choice.toLowerCase()}</span>}
-                  <StatusBadge status={v.status} />
-                </div>
+                <TallyBreakdown tally={tallies[v.id] ?? emptyTally()} expected={null} />
               </li>
             ))}
           </ul>
@@ -148,10 +205,42 @@ export default function DelegateVotePage() {
   );
 }
 
+function TallyBreakdown({ tally, expected }: { tally: Tally; expected: number | null }) {
+  const cast = tally.FOR + tally.AGAINST + tally.ABSTAIN;
+  const pct = expected && expected > 0 ? Math.min(100, Math.round((cast / expected) * 100)) : null;
+  const tiles = [
+    { key: 'FOR' as const, label: 'For', tile: 'bg-success-50', num: 'text-success-700' },
+    { key: 'AGAINST' as const, label: 'Against', tile: 'bg-error-50', num: 'text-error-700' },
+    { key: 'ABSTAIN' as const, label: 'Abstain', tile: 'bg-navy-50', num: 'text-navy-700' },
+  ];
+  return (
+    <div className="mt-3" aria-live="polite">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        {tiles.map((t) => (
+          <div key={t.key} className={`rounded-md px-3 py-2 ${t.tile}`}>
+            <p className={`text-2xl font-bold tabular-nums ${t.num}`}>{tally[t.key]}</p>
+            <p className="text-xs text-navy-400">{t.label}</p>
+          </div>
+        ))}
+      </div>
+      {pct !== null && (
+        <div className="mt-2">
+          <div className="h-1.5 overflow-hidden rounded-full bg-navy-100">
+            <div className="h-full rounded-full bg-navy-600 transition-all duration-500" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-1 text-right text-xs text-navy-400">{cast} of {expected} votes cast</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function VoteCard({
-  vote, myRecord, canVote, voting, onCast,
+  vote, tally, expected, myRecord, canVote, voting, onCast,
 }: {
-  vote: Vote & { committee?: { abbreviation: string } | null };
+  vote: VoteRow;
+  tally: Tally;
+  expected: number | null;
   myRecord?: VoteRecord;
   canVote: boolean;
   voting: boolean;
@@ -164,6 +253,7 @@ function VoteCard({
           <p className="font-semibold text-navy-900">{vote.question}</p>
           <p className="text-xs text-navy-400">
             {formatDateTime(vote.created_at)}
+            {vote.committee_session?.committees?.abbreviation ? ` · ${vote.committee_session.committees.abbreviation}` : ''}
             {vote.resolution_id ? ' · Resolution vote' : ''}
           </p>
         </div>
@@ -176,6 +266,9 @@ function VoteCard({
           <StatusBadge status={vote.status} />
         </div>
       </div>
+
+      <TallyBreakdown tally={tally} expected={expected} />
+
       {canVote && (
         <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
           {CHOICES.map((c) => (
