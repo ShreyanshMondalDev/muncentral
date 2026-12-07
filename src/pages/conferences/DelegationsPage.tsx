@@ -6,7 +6,7 @@ import {
 } from '@/components/ui';
 import { StatusBadge } from '@/components/badges';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
-import type { Conference, Delegation, Delegate, Committee } from '@/types/db';
+import type { Delegation, Delegate, Committee } from '@/types/db';
 import { Download, Upload, Plus, Trash2 } from 'lucide-react';
 
 type DelegationWithDelegates = Delegation & { delegates: Delegate[] };
