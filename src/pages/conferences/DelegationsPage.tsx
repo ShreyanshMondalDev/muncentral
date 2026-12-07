@@ -2,15 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import {
-  PageHeader, Field, SubmitButton, ErrorBanner, useSubmit, Spinner, EmptyState,
+  Field, SubmitButton, ErrorBanner, useSubmit, Spinner, EmptyState,
 } from '@/components/ui';
 import { StatusBadge } from '@/components/badges';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
-import { useOutletContext } from 'react-router-dom';
-import type { Conference, Delegation, Delegate, Committee } from '@/types/db';
+import type { Delegation, Delegate, Committee } from '@/types/db';
 import { Download, Upload, Plus, Trash2 } from 'lucide-react';
-
-interface OutletShape { conf: Conference; roles: ReturnType<typeof useConferenceRoles> }
 
 type DelegationWithDelegates = Delegation & { delegates: Delegate[] };
 
@@ -33,14 +30,13 @@ function parseCsv(text: string): { full_name: string; country_name: string; emai
 
 export default function DelegationsPage() {
   const { confId } = useParams<{ confId: string }>();
-  const { conf } = (useOutletContext<OutletShape | undefined>() ?? {}) as Partial<OutletShape>;
   const roles = useConferenceRoles(confId);
   const [delegations, setDelegations] = useState<DelegationWithDelegates[]>([]);
   const [committees, setCommittees] = useState<Committee[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newDel, setNewDel] = useState({ name: '', registration_status: 'PENDING' });
-  const [newDelegate, setNewDelegate] = useState<Record<string, { full_name: string; country_name: string; committee_id: string }>>({});
+  const [newDelegate, setNewDelegate] = useState<Record<string, { full_name: string; country_name: string; country_flag: string; email: string; committee_id: string }>>({});
   const [csvText, setCsvText] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -58,7 +54,7 @@ export default function DelegationsPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const canManage = roles.isSecretariat || roles.isStaffOverride || roles.isDelegate;
+  const canManage = roles.isSecretariat || roles.isStaffOverride;
 
   const addDelegation = useSubmit(async () => {
     if (!confId) return;
@@ -75,13 +71,15 @@ export default function DelegationsPage() {
   const addDelegate = async (delegationId: string) => {
     const draft = newDelegate[delegationId];
     if (!draft?.full_name) return;
-    const { error: err } = await supabase.from('delegates').insert({
+    const { data: createdDelegate, error: err } = await supabase.from('delegates').insert({
       delegation_id: delegationId,
       conference_id: confId,
       full_name: draft.full_name,
       country_name: draft.country_name || null,
+      country_flag: draft.country_flag || null,
+      email: draft.email.trim().toLowerCase() || null,
       committee_id: draft.committee_id || null,
-    });
+    }).select('id').single();
     if (err) {
       setError(
         err.message.includes('uq_delegates_country_allocation')
@@ -89,7 +87,11 @@ export default function DelegationsPage() {
           : err.message,
       );
     } else {
-      setNewDelegate((d) => ({ ...d, [delegationId]: { full_name: '', country_name: '', committee_id: '' } }));
+      setNewDelegate((d) => ({ ...d, [delegationId]: { full_name: '', country_name: '', country_flag: '', email: '', committee_id: '' } }));
+      if (draft.email.trim()) {
+        const { error: inviteError } = await supabase.functions.invoke('invite-delegate', { body: { delegate_id: createdDelegate.id } });
+        if (inviteError) setError(`Delegate added, but invitation failed: ${inviteError.message}`);
+      }
       await load();
     }
   };
@@ -191,7 +193,7 @@ export default function DelegationsPage() {
                   {(del.delegates ?? []).map((d) => (
                     <tr key={d.id}>
                       <td>{d.full_name}</td>
-                      <td>{d.country_name ?? '—'}</td>
+                      <td>{d.country_flag ? `${d.country_flag} ` : ''}{d.country_name ?? '—'}</td>
                       <td>{committees.find((c) => c.id === d.committee_id)?.abbreviation ?? '—'}</td>
                       <td className="text-right">
                         {canManage && (
@@ -224,9 +226,22 @@ export default function DelegationsPage() {
                   />
                   <input
                     className="input max-w-40"
+                    placeholder="Country flag (emoji)"
+                    value={newDelegate[del.id]?.country_flag ?? ''}
+                    onChange={(e) => setNewDelegate((d) => ({ ...d, [del.id]: { ...d[del.id], country_flag: e.target.value } }))}
+                  />
+                  <input
+                    className="input max-w-40"
                     placeholder="Country"
                     value={newDelegate[del.id]?.country_name ?? ''}
                     onChange={(e) => setNewDelegate((d) => ({ ...d, [del.id]: { ...d[del.id], country_name: e.target.value } }))}
+                  />
+                  <input
+                    type="email"
+                    className="input max-w-48"
+                    placeholder="Email for sign-up invite"
+                    value={newDelegate[del.id]?.email ?? ''}
+                    onChange={(e) => setNewDelegate((d) => ({ ...d, [del.id]: { ...d[del.id], email: e.target.value } }))}
                   />
                   <select
                     className="input max-w-40"

@@ -59,7 +59,7 @@ export function useConferenceRoles(conferenceId: string | undefined): EffectiveR
       conference.some((r) => ['CHAIR', 'VICE_CHAIR', 'RAPPORTEUR'].includes(r));
     const isDelegate =
       conference.includes('DELEGATE') || conference.includes('HEAD_DELEGATE');
-    const isStaffOverride = orgStaff.length > 0;
+    const isStaffOverride = orgStaff.some((r) => ['OWNER', 'ADMIN', 'COORDINATOR'].includes(r));
     setRoles({
       conference,
       committee,

@@ -131,6 +131,7 @@ export interface Delegate {
   full_name: string;
   email: string | null;
   country_name: string | null;
+  country_flag?: string | null;
   committee_id: string | null;
   linked_user_id: string | null;
   is_head_delegate: boolean;
