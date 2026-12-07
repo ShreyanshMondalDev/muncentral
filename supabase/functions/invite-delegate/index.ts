@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: delegate, error: delErr } = await admin
       .from('delegates')
-      .select('id, full_name, email, country_name, conference_id')
+      .select('id, full_name, email, country_name, country_flag, conference_id, committee:committees(name, abbreviation)')
       .eq('id', delegateId)
       .maybeSingle();
     if (delErr || !delegate?.email) {
@@ -73,7 +73,7 @@ Deno.serve(async (req: Request) => {
 
     // Supabase sends the invitation email (link to set a password).
     const { error: inviteErr } = await admin.auth.inviteUserByEmail(delegate.email, {
-      data: { display_name: delegate.full_name },
+      data: {\n        display_name: delegate.full_name,\n        country_name: delegate.country_name ?? '',\n        country_flag: delegate.country_flag ?? '',\n        committee_name: delegate.committee?.name ?? '',\n        committee_abbreviation: delegate.committee?.abbreviation ?? '',\n        conference_id: delegate.conference_id,\n      },
     });
 
     const { error: logErr } = await admin.from('delegate_invites').insert({
