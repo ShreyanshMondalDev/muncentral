@@ -4,8 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { Field, SubmitButton, ErrorBanner, useSubmit, Spinner, EmptyState } from '@/components/ui';
 import { StatusBadge, formatDateTime } from '@/components/badges';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
-import type { Conference, Resolution, ResolutionVersion, ResolutionClause, Committee, AgendaItem, Delegate } from '@/types/db';
-import { Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
+import type { Conference, Resolution, ResolutionVersion, ResolutionClause, Committee, AgendaItem, Delegate, ResolutionComment, Profile } from '@/types/db';
+import { Plus, Trash2, ChevronUp, ChevronDown, MessageCircle, Send } from 'lucide-react';
 
 interface OutletShape { conf: Conference; roles: ReturnType<typeof useConferenceRoles> }
 type ClauseDraft = { id?: string; clause_type: 'PREAMBULATORY' | 'OPERATIVE'; text: string };
@@ -68,7 +68,7 @@ export default function ResolutionsPage() {
     <div className="space-y-8">
       <ErrorBanner message={error} />
       {resolutions.length === 0 ? (
-        <EmptyState title="No resolutions yet" description="Create a draft resolution to start adding preambulatory and operative clauses." />
+        <EmptyState title="No resolutions yet" description="Create a draft resolution to start adding preambulatory and operative clauses. During lobbying, every delegate in the conference can read drafts and leave comments." />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {resolutions.map((r) => (
@@ -346,6 +346,7 @@ function ResolutionEditor({
       )}
 
       <AmendmentsPanel resolution={resolution} canPropose={true} isStaff={isStaff} />
+      <CommentsPanel resolution={resolution} />
     </section>
   );
 }
@@ -395,6 +396,13 @@ function AmendmentsPanel({
 
   useEffect(() => { load(); }, [load]);
 
+  // Live amendments: refetch while the panel is open so delegates see each
+  // other's proposals arrive without a manual reload.
+  useEffect(() => {
+    const t = setInterval(() => { load(); }, 5000);
+    return () => clearInterval(t);
+  }, [load]);
+
   const propose = async () => {
     if (!draft.text.trim()) return;
     const { data: { user } } = await supabase.auth.getUser();
@@ -424,7 +432,16 @@ function AmendmentsPanel({
 
   return (
     <div className="mt-6 border-t border-navy-100 pt-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-navy-500">Amendments</h3>
+      <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-navy-500">
+        Amendments
+        <span className="flex items-center gap-1 font-normal normal-case text-success-700">
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-500 opacity-75" aria-hidden />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-success-600" aria-hidden />
+          </span>
+          live
+        </span>
+      </h3>
       <ErrorBanner message={error} />
       <ul className="mt-3 space-y-2">
         {amendments.map((a) => (
@@ -488,6 +505,87 @@ function AmendmentsPanel({
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+function CommentsPanel({ resolution }: { resolution: Resolution }) {
+  const [comments, setComments] = useState<Array<ResolutionComment & { author?: Profile | null }>>([]);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data, error: err } = await supabase
+      .from('resolution_comments')
+      .select('*, author:profiles(display_name)')
+      .eq('resolution_id', resolution.id)
+      .order('created_at', { ascending: true });
+    if (err) setError(err.message);
+    setComments((data as unknown as Array<ResolutionComment & { author?: Profile | null }>) ?? []);
+  }, [resolution.id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // Live comments: poll so lobbying discussion updates in real time.
+  useEffect(() => {
+    const t = setInterval(() => { load(); }, 5000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const post = async () => {
+    const text = draft.trim();
+    if (!text) return;
+    setPosting(true);
+    setError(null);
+    const { error: err } = await supabase.from('resolution_comments').insert({
+      resolution_id: resolution.id,
+      body: text,
+    });
+    if (err) setError(err.message);
+    else setDraft('');
+    setPosting(false);
+    await load();
+  };
+
+  return (
+    <div className="mt-6 border-t border-navy-100 pt-4">
+      <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-navy-500">
+        <MessageCircle className="h-3.5 w-3.5" aria-hidden /> Comments
+        <span className="flex items-center gap-1 font-normal normal-case text-success-700">
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-500 opacity-75" aria-hidden />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-success-600" aria-hidden />
+          </span>
+          live
+        </span>
+      </h3>
+      <ErrorBanner message={error} />
+      <ul className="mt-3 space-y-2">
+        {comments.map((c) => (
+          <li key={c.id} className="rounded border border-navy-100 bg-navy-50/50 p-3 text-sm">
+            <p className="text-xs font-medium text-navy-500">
+              {c.author?.display_name ?? 'Member'} · {formatDateTime(c.created_at)}
+            </p>
+            <p className="mt-1 whitespace-pre-wrap text-navy-800">{c.body}</p>
+          </li>
+        ))}
+        {comments.length === 0 && <li className="text-sm text-navy-400">No comments yet. Start the lobbying discussion.</li>}
+      </ul>
+      <div className="mt-3 flex items-start gap-2">
+        <textarea
+          className="input min-h-10 flex-1"
+          style={{ minHeight: '2.5rem' }}
+          rows={1}
+          maxLength={2000}
+          placeholder="Add a comment for other delegates…"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button className="btn-secondary btn-sm mt-1" onClick={post} disabled={posting || !draft.trim()} aria-label="Post comment">
+          <Send className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,4 @@
+# Supabase edge functions config
+
+[functions.invite-delegate]
+verify_jwt = true

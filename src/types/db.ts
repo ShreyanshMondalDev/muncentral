@@ -340,6 +340,25 @@ export interface AuditLog {
   created_at: string;
 }
 
+export interface ResolutionComment {
+  id: string;
+  resolution_id: string;
+  author_user_id: string;
+  body: string;
+  created_at: string;
+  profile?: Profile | null;
+}
+
+export interface DelegateInvite {
+  id: string;
+  conference_id: string;
+  delegate_id: string;
+  email: string;
+  invited_by: string | null;
+  status: 'SENT' | 'FAILED';
+  invited_at: string;
+}
+
 export interface MyRoleRow {
   role: string;
   source: 'CONFERENCE' | 'ORG_STAFF' | 'COMMITTEE';
