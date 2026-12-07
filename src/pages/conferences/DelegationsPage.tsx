@@ -2,15 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import {
-  PageHeader, Field, SubmitButton, ErrorBanner, useSubmit, Spinner, EmptyState,
+  Field, SubmitButton, ErrorBanner, useSubmit, Spinner, EmptyState,
 } from '@/components/ui';
 import { StatusBadge } from '@/components/badges';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
-import { useOutletContext } from 'react-router-dom';
 import type { Conference, Delegation, Delegate, Committee } from '@/types/db';
 import { Download, Upload, Plus, Trash2 } from 'lucide-react';
-
-interface OutletShape { conf: Conference; roles: ReturnType<typeof useConferenceRoles> }
 
 type DelegationWithDelegates = Delegation & { delegates: Delegate[] };
 
@@ -33,7 +30,6 @@ function parseCsv(text: string): { full_name: string; country_name: string; emai
 
 export default function DelegationsPage() {
   const { confId } = useParams<{ confId: string }>();
-  const { conf } = (useOutletContext<OutletShape | undefined>() ?? {}) as Partial<OutletShape>;
   const roles = useConferenceRoles(confId);
   const [delegations, setDelegations] = useState<DelegationWithDelegates[]>([]);
   const [committees, setCommittees] = useState<Committee[]>([]);
