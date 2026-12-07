@@ -21,7 +21,7 @@ export default function SignUp() {
       password,
       options: {
         data: { display_name: displayName },
-        emailRedirectTo: window.location.origin + '/sign-in',
+        emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}sign-in`,
       },
     });
     if (err) {
