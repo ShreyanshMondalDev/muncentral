@@ -95,3 +95,109 @@ BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.resolution_comments;
   END IF;
 END $$;
+
+-- Apply the same ownership rule to immutable version creation and clause rows:
+-- browsing a draft does not grant permission to change its content.
+DROP POLICY IF EXISTS "resv_insert_scoped" ON public.resolution_versions;
+CREATE POLICY "resv_insert_scoped" ON public.resolution_versions FOR INSERT TO authenticated
+WITH CHECK (EXISTS (
+  SELECT 1 FROM public.resolutions r
+  WHERE r.id = resolution_versions.resolution_id
+    AND (
+      public.is_conference_role(r.conference_id, ARRAY[
+        'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+      ])
+      OR EXISTS (
+        SELECT 1 FROM public.committees co
+        JOIN public.committee_assignments ca ON ca.committee_id = co.id
+        WHERE co.conference_id = r.conference_id AND ca.user_id = auth.uid()
+      )
+      OR (r.submitted_by = auth.uid() AND public.is_conference_role(
+        r.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
+      ))
+    )
+));
+
+DROP POLICY IF EXISTS "clause_insert_scoped" ON public.resolution_clauses;
+CREATE POLICY "clause_insert_scoped" ON public.resolution_clauses FOR INSERT TO authenticated
+WITH CHECK (EXISTS (
+  SELECT 1 FROM public.resolution_versions rv
+  JOIN public.resolutions r ON r.id = rv.resolution_id
+  WHERE rv.id = resolution_clauses.resolution_version_id
+    AND (
+      public.is_conference_role(r.conference_id, ARRAY[
+        'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+      ])
+      OR EXISTS (
+        SELECT 1 FROM public.committees co
+        JOIN public.committee_assignments ca ON ca.committee_id = co.id
+        WHERE co.conference_id = r.conference_id AND ca.user_id = auth.uid()
+      )
+      OR (r.submitted_by = auth.uid() AND public.is_conference_role(
+        r.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
+      ))
+    )
+));
+
+DROP POLICY IF EXISTS "clause_update_scoped" ON public.resolution_clauses;
+CREATE POLICY "clause_update_scoped" ON public.resolution_clauses FOR UPDATE TO authenticated
+USING (EXISTS (
+  SELECT 1 FROM public.resolution_versions rv
+  JOIN public.resolutions r ON r.id = rv.resolution_id
+  WHERE rv.id = resolution_clauses.resolution_version_id
+    AND r.status IN ('DRAFT','RETURNED','SUBMITTED')
+    AND (
+      public.is_conference_role(r.conference_id, ARRAY[
+        'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+      ])
+      OR EXISTS (
+        SELECT 1 FROM public.committees co
+        JOIN public.committee_assignments ca ON ca.committee_id = co.id
+        WHERE co.conference_id = r.conference_id AND ca.user_id = auth.uid()
+      )
+      OR (r.submitted_by = auth.uid() AND public.is_conference_role(
+        r.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
+      ))
+    )
+))
+WITH CHECK (EXISTS (
+  SELECT 1 FROM public.resolution_versions rv
+  JOIN public.resolutions r ON r.id = rv.resolution_id
+  WHERE rv.id = resolution_clauses.resolution_version_id
+    AND r.status IN ('DRAFT','RETURNED','SUBMITTED')
+    AND (
+      public.is_conference_role(r.conference_id, ARRAY[
+        'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+      ])
+      OR EXISTS (
+        SELECT 1 FROM public.committees co
+        JOIN public.committee_assignments ca ON ca.committee_id = co.id
+        WHERE co.conference_id = r.conference_id AND ca.user_id = auth.uid()
+      )
+      OR (r.submitted_by = auth.uid() AND public.is_conference_role(
+        r.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
+      ))
+    )
+));
+
+DROP POLICY IF EXISTS "clause_delete_scoped" ON public.resolution_clauses;
+CREATE POLICY "clause_delete_scoped" ON public.resolution_clauses FOR DELETE TO authenticated
+USING (EXISTS (
+  SELECT 1 FROM public.resolution_versions rv
+  JOIN public.resolutions r ON r.id = rv.resolution_id
+  WHERE rv.id = resolution_clauses.resolution_version_id
+    AND r.status IN ('DRAFT','RETURNED','SUBMITTED')
+    AND (
+      public.is_conference_role(r.conference_id, ARRAY[
+        'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+      ])
+      OR EXISTS (
+        SELECT 1 FROM public.committees co
+        JOIN public.committee_assignments ca ON ca.committee_id = co.id
+        WHERE co.conference_id = r.conference_id AND ca.user_id = auth.uid()
+      )
+      OR (r.submitted_by = auth.uid() AND public.is_conference_role(
+        r.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
+      ))
+    )
+));
