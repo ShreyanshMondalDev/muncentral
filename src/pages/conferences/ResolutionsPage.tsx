@@ -440,6 +440,7 @@ function AmendmentsPanel({
   const propose = async () => {
     if (!draft.text.trim() || !delegateId) { setError('A linked delegate account is required to propose an amendment.'); return; }
     const { data: { user } } = await supabase.auth.getUser();
+    if (!user) { setError('Please sign in again to propose an amendment.'); return; }
     const { error: err } = await supabase.from('amendments').insert({
       resolution_id: resolution.id,
       amendment_type: draft.amendment_type,
