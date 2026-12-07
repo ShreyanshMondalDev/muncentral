@@ -44,3 +44,23 @@ WITH CHECK (
   )
   OR (proposed_by = auth.uid() AND status = 'WITHDRAWN')
 );
+
+-- A conference delegate may edit only the resolution they submitted.
+DROP POLICY IF EXISTS "res_update_scoped" ON public.resolutions;
+CREATE POLICY "res_update_scoped" ON public.resolutions FOR UPDATE TO authenticated
+USING (
+  public.is_conference_role(resolutions.conference_id, ARRAY[
+    'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+  ])
+  OR (submitted_by = auth.uid() AND public.is_conference_role(
+    resolutions.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
+  ))
+)
+WITH CHECK (
+  public.is_conference_role(resolutions.conference_id, ARRAY[
+    'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+  ])
+  OR (submitted_by = auth.uid() AND public.is_conference_role(
+    resolutions.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
+  ))
+);
