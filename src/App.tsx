@@ -21,10 +21,12 @@ import AnnouncementsPage from '@/pages/conferences/AnnouncementsPage';
 import SecretariatPage from '@/pages/conferences/SecretariatPage';
 import DelegateVotePage from '@/pages/conferences/DelegateVotePage';
 
+const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={basename}>
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/sign-in" element={<SignIn />} />
