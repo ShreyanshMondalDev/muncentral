@@ -49,17 +49,31 @@ WITH CHECK (
 DROP POLICY IF EXISTS "res_update_scoped" ON public.resolutions;
 CREATE POLICY "res_update_scoped" ON public.resolutions FOR UPDATE TO authenticated
 USING (
-  public.is_conference_role(resolutions.conference_id, ARRAY[
-    'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
-  ])
+  (
+    public.is_conference_role(resolutions.conference_id, ARRAY[
+      'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+    ])
+    OR EXISTS (
+      SELECT 1 FROM public.committees co
+      JOIN public.committee_assignments ca ON ca.committee_id = co.id
+      WHERE co.conference_id = resolutions.conference_id AND ca.user_id = auth.uid()
+    )
+  )
   OR (submitted_by = auth.uid() AND public.is_conference_role(
     resolutions.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
   ))
 )
 WITH CHECK (
-  public.is_conference_role(resolutions.conference_id, ARRAY[
-    'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
-  ])
+  (
+    public.is_conference_role(resolutions.conference_id, ARRAY[
+      'SECRETARY_GENERAL','DEPUTY_SECRETARY_GENERAL','USG','CHAIR','VICE_CHAIR'
+    ])
+    OR EXISTS (
+      SELECT 1 FROM public.committees co
+      JOIN public.committee_assignments ca ON ca.committee_id = co.id
+      WHERE co.conference_id = resolutions.conference_id AND ca.user_id = auth.uid()
+    )
+  )
   OR (submitted_by = auth.uid() AND public.is_conference_role(
     resolutions.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
   ))
