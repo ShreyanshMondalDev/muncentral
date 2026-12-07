@@ -73,7 +73,14 @@ Deno.serve(async (req: Request) => {
 
     // Supabase sends the invitation email (link to set a password).
     const { error: inviteErr } = await admin.auth.inviteUserByEmail(delegate.email, {
-      data: {\n        display_name: delegate.full_name,\n        country_name: delegate.country_name ?? '',\n        country_flag: delegate.country_flag ?? '',\n        committee_name: delegate.committee?.name ?? '',\n        committee_abbreviation: delegate.committee?.abbreviation ?? '',\n        conference_id: delegate.conference_id,\n      },
+      data: {
+        display_name: delegate.full_name,
+        country_name: delegate.country_name ?? '',
+        country_flag: delegate.country_flag ?? '',
+        committee_name: delegate.committee?.name ?? '',
+        committee_abbreviation: delegate.committee?.abbreviation ?? '',
+        conference_id: delegate.conference_id,
+      },
     });
 
     const { error: logErr } = await admin.from('delegate_invites').insert({
