@@ -345,7 +345,7 @@ function ResolutionEditor({
         </div>
       )}
 
-      <AmendmentsPanel resolution={resolution} canPropose={true} isStaff={isStaff} />
+      <AmendmentsPanel resolution={resolution} canPropose={roles.isDelegate} isStaff={isStaff} />
       <CommentsPanel resolution={resolution} />
     </section>
   );
@@ -374,12 +374,16 @@ function AmendmentsPanel({
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    const versionId = await activeVersionOf(resolution.id);
     const [aRes, cRes] = await Promise.all([
       supabase.from('amendments').select('*').eq('resolution_id', resolution.id).order('created_at', { ascending: false }),
-      supabase.from('resolution_clauses').select('*').eq('resolution_version_id', activeVersionOf(resolution.id)).order('ordinal'),
+      versionId
+        ? supabase.from('resolution_clauses').select('*').eq('resolution_version_id', versionId).order('ordinal')
+        : Promise.resolve({ data: [], error: null }),
     ]);
     if (aRes.error) setError(aRes.error.message);
-    setAmendments(aRes.data ?? []);
+    else setAmendments(aRes.data ?? []);
+    if (cRes.error) setError(cRes.error.message);
     setClauses(cRes.data ?? []);
   }, [resolution.id]);
 
