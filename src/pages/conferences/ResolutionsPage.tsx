@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams, useOutletContext } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Field, SubmitButton, ErrorBanner, useSubmit, Spinner, EmptyState } from '@/components/ui';
 import { StatusBadge, formatDateTime } from '@/components/badges';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
-import type { Conference, Resolution, ResolutionVersion, ResolutionClause, Committee, AgendaItem, Delegate, ResolutionComment, Profile } from '@/types/db';
+import type { Conference, Resolution, ResolutionVersion, ResolutionClause, Committee, AgendaItem, ResolutionComment, Profile } from '@/types/db';
 import { Plus, Trash2, ChevronUp, ChevronDown, MessageCircle, Send } from 'lucide-react';
 
-interface OutletShape { conf: Conference; roles: ReturnType<typeof useConferenceRoles> }
 type ClauseDraft = { id?: string; clause_type: 'PREAMBULATORY' | 'OPERATIVE'; text: string };
 
 export default function ResolutionsPage() {
   const { confId } = useParams<{ confId: string }>();
-  const { conf } = (useOutletContext<OutletShape | undefined>() ?? {}) as Partial<OutletShape>;
   const roles = useConferenceRoles(confId);
   const [resolutions, setResolutions] = useState<Resolution[]>([]);
   const [committees, setCommittees] = useState<Committee[]>([]);
@@ -131,7 +129,6 @@ function ResolutionEditor({
 }) {
   const isStaff = roles.isSecretariat || roles.isStaffOverride || roles.isChair;
   const [versions, setVersions] = useState<ResolutionVersion[]>([]);
-  const [clauses, setClauses] = useState<ResolutionClause[]>([]);
   const [activeVersion, setActiveVersion] = useState<string | null>(null);
   const [title, setTitle] = useState(resolution.title);
   const [drafts, setDrafts] = useState<ClauseDraft[]>([]);
@@ -146,7 +143,6 @@ function ResolutionEditor({
       .select('*')
       .eq('resolution_version_id', versionId)
       .order('ordinal');
-    setClauses(data ?? []);
     setActiveVersion(versionId);
     setDrafts((data ?? []).map((c) => ({ id: c.id, clause_type: c.clause_type, text: c.text })));
   }, []);
