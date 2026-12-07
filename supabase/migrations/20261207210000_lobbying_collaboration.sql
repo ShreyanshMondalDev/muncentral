@@ -64,3 +64,20 @@ WITH CHECK (
     resolutions.conference_id, ARRAY['HEAD_DELEGATE','DELEGATE']
   ))
 );
+
+-- Enable database change broadcasts used by the live lobbying panels.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'amendments'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.amendments;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'resolution_comments'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.resolution_comments;
+  END IF;
+END $$;
