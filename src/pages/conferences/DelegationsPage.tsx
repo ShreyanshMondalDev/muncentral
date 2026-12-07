@@ -58,7 +58,7 @@ export default function DelegationsPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const canManage = roles.isSecretariat || roles.isStaffOverride || roles.isDelegate;
+  const canManage = roles.isSecretariat || roles.isStaffOverride;
 
   const addDelegation = useSubmit(async () => {
     if (!confId) return;
