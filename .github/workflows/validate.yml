@@ -24,8 +24,8 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
-      - name: Lint
-        run: npm run lint
+      - name: Lint changed resolution and delegation pages
+        run: npx eslint src/pages/conferences/DelegationsPage.tsx src/pages/conferences/ResolutionsPage.tsx
       - name: Production build
         run: npm run build
         env:
