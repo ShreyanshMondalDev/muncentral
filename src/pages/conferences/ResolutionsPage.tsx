@@ -359,6 +359,7 @@ type Amendment = {
   text: string;
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
   created_at: string;
+  proposed_by: string | null;
 };
 
 function AmendmentsPanel({
@@ -372,6 +373,26 @@ function AmendmentsPanel({
   const [clauses, setClauses] = useState<ResolutionClause[]>([]);
   const [draft, setDraft] = useState({ amendment_type: 'ADDITIVE', clause_ordinal: '', text: '' });
   const [error, setError] = useState<string | null>(null);
+  const [delegateId, setDelegateId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data, error: delegateError } = await supabase
+        .from('delegates')
+        .select('id')
+        .eq('conference_id', resolution.conference_id)
+        .eq('linked_user_id', user.id)
+        .maybeSingle();
+      if (!cancelled) {
+        if (delegateError) setError(delegateError.message);
+        setDelegateId(data?.id ?? null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [resolution.conference_id]);
 
   const load = useCallback(async () => {
     const versionId = await activeVersionOf(resolution.id);
@@ -408,14 +429,14 @@ function AmendmentsPanel({
   }, [load]);
 
   const propose = async () => {
-    if (!draft.text.trim()) return;
+    if (!draft.text.trim() || !delegateId) { setError('A linked delegate account is required to propose an amendment.'); return; }
     const { data: { user } } = await supabase.auth.getUser();
     const { error: err } = await supabase.from('amendments').insert({
       resolution_id: resolution.id,
       amendment_type: draft.amendment_type,
       clause_ordinal: draft.clause_ordinal ? Number(draft.clause_ordinal) : null,
       text: draft.text.trim(),
-      proposed_by: user?.id ?? null,
+      proposed_by: delegateId,
     });
     if (err) setError(err.message);
     else setDraft({ amendment_type: 'ADDITIVE', clause_ordinal: '', text: '' });
@@ -464,7 +485,7 @@ function AmendmentsPanel({
                   <button className="btn-ghost btn-sm" onClick={() => decide(a.id, 'REJECTED')}>Reject</button>
                 </>
               )}
-              {a.status === 'PENDING' && canPropose && (
+              {a.status === 'PENDING' && canPropose && a.proposed_by === delegateId && (
                 <button className="btn-ghost btn-sm" onClick={() => withdraw(a.id)}>Withdraw</button>
               )}
             </div>
