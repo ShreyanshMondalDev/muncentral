@@ -426,12 +426,16 @@ function AmendmentsPanel({
 
   useEffect(() => { load(); }, [load]);
 
-  // Live amendments: refetch while the panel is open so delegates see each
-  // other's proposals arrive without a manual reload.
   useEffect(() => {
-    const t = setInterval(() => { load(); }, 5000);
-    return () => clearInterval(t);
-  }, [load]);
+    const channel = supabase
+      .channel(`resolution-amendments-${resolution.id}`)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'amendments',
+        filter: `resolution_id=eq.${resolution.id}`,
+      }, () => { void load(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [resolution.id, load]);
 
   const propose = async () => {
     if (!draft.text.trim() || !delegateId) { setError('A linked delegate account is required to propose an amendment.'); return; }
@@ -557,11 +561,16 @@ function CommentsPanel({ resolution }: { resolution: Resolution }) {
 
   useEffect(() => { load(); }, [load]);
 
-  // Live comments: poll so lobbying discussion updates in real time.
   useEffect(() => {
-    const t = setInterval(() => { load(); }, 5000);
-    return () => clearInterval(t);
-  }, [load]);
+    const channel = supabase
+      .channel(`resolution-comments-${resolution.id}`)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'resolution_comments',
+        filter: `resolution_id=eq.${resolution.id}`,
+      }, () => { void load(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [resolution.id, load]);
 
   const post = async () => {
     const text = draft.trim();
