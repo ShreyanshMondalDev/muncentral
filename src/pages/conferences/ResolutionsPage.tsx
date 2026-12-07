@@ -374,12 +374,14 @@ function AmendmentsPanel({
   const [draft, setDraft] = useState({ amendment_type: 'ADDITIVE', clause_ordinal: '', text: '' });
   const [error, setError] = useState<string | null>(null);
   const [delegateId, setDelegateId] = useState<string | null>(null);
+  const [authorUserId, setAuthorUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+      if (!cancelled) setAuthorUserId(user.id);
       const { data, error: delegateError } = await supabase
         .from('delegates')
         .select('id')
@@ -436,7 +438,7 @@ function AmendmentsPanel({
       amendment_type: draft.amendment_type,
       clause_ordinal: draft.clause_ordinal ? Number(draft.clause_ordinal) : null,
       text: draft.text.trim(),
-      proposed_by: delegateId,
+      proposed_by: user.id,
     });
     if (err) setError(err.message);
     else setDraft({ amendment_type: 'ADDITIVE', clause_ordinal: '', text: '' });
@@ -485,7 +487,7 @@ function AmendmentsPanel({
                   <button className="btn-ghost btn-sm" onClick={() => decide(a.id, 'REJECTED')}>Reject</button>
                 </>
               )}
-              {a.status === 'PENDING' && canPropose && a.proposed_by === delegateId && (
+              {a.status === 'PENDING' && canPropose && a.proposed_by === authorUserId && (
                 <button className="btn-ghost btn-sm" onClick={() => withdraw(a.id)}>Withdraw</button>
               )}
             </div>
