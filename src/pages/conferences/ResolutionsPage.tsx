@@ -138,6 +138,7 @@ function ResolutionEditor({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const loadVersion = useCallback(async (versionId: string) => {
     const { data } = await supabase
@@ -152,6 +153,8 @@ function ResolutionEditor({
 
   useEffect(() => {
     (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      setCurrentUserId(user?.id ?? null);
       const { data: vs } = await supabase
         .from('resolution_versions')
         .select('*')
@@ -163,7 +166,7 @@ function ResolutionEditor({
     })();
   }, [resolution.id, loadVersion]);
 
-  const editable = !isStaff && ['DRAFT', 'RETURNED', 'SUBMITTED'].includes(resolution.status);
+  const editable = !isStaff && currentUserId !== null && resolution.submitted_by === currentUserId && ['DRAFT', 'RETURNED', 'SUBMITTED'].includes(resolution.status);
 
   const saveVersion = async (newStatus?: Resolution['status']) => {
     setBusy(true);
