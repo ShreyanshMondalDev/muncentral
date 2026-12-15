@@ -5,6 +5,7 @@ import {
   Field, SubmitButton, ErrorBanner, useSubmit, Spinner, EmptyState,
 } from '@/components/ui';
 import { StatusBadge } from '@/components/badges';
+import { countryFlag } from '@/lib/flags';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
 import type { Delegation, Delegate, Committee } from '@/types/db';
 import { Download, Upload, Plus, Trash2 } from 'lucide-react';
@@ -36,8 +37,10 @@ export default function DelegationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newDel, setNewDel] = useState({ name: '', registration_status: 'PENDING' });
-  const [newDelegate, setNewDelegate] = useState<Record<string, { full_name: string; country_name: string; country_flag: string; email: string; committee_id: string }>>({});
+  const [newDelegate, setNewDelegate] = useState<Record<string, { full_name: string; country_name: string; email: string; committee_id: string }>>({});
   const [csvText, setCsvText] = useState<Record<string, string>>({});
+  const [inviting, setInviting] = useState<string | null>(null);
+  const [inviteNote, setInviteNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!confId) return;
@@ -76,7 +79,6 @@ export default function DelegationsPage() {
       conference_id: confId,
       full_name: draft.full_name,
       country_name: draft.country_name || null,
-      country_flag: draft.country_flag || null,
       email: draft.email.trim().toLowerCase() || null,
       committee_id: draft.committee_id || null,
     }).select('id').single();
@@ -87,10 +89,11 @@ export default function DelegationsPage() {
           : err.message,
       );
     } else {
-      setNewDelegate((d) => ({ ...d, [delegationId]: { full_name: '', country_name: '', country_flag: '', email: '', committee_id: '' } }));
+      setNewDelegate((d) => ({ ...d, [delegationId]: { full_name: '', country_name: '', email: '', committee_id: '' } }));
       if (draft.email.trim()) {
         const { error: inviteError } = await supabase.functions.invoke('invite-delegate', { body: { delegate_id: createdDelegate.id } });
         if (inviteError) setError(`Delegate added, but invitation failed: ${inviteError.message}`);
+        else setInviteNote(`Delegate added. A sign-up invitation with their country, flag, and committee is on its way to ${draft.email.trim()}.`);
       }
       await load();
     }
@@ -156,6 +159,9 @@ export default function DelegationsPage() {
   return (
     <div className="space-y-8">
       <ErrorBanner message={error} />
+      {inviteNote && (
+        <p role="status" className="rounded-md border border-success-500/30 bg-success-50 px-4 py-3 text-sm text-success-700">{inviteNote}</p>
+      )}
       {delegations.length === 0 ? (
         <EmptyState
           title="No delegations yet"
@@ -193,7 +199,7 @@ export default function DelegationsPage() {
                   {(del.delegates ?? []).map((d) => (
                     <tr key={d.id}>
                       <td>{d.full_name}</td>
-                      <td>{d.country_flag ? `${d.country_flag} ` : ''}{d.country_name ?? '—'}</td>
+                      <td>{d.country_name ? `${countryFlag(d.country_name)} ${d.country_name}` : '—'}</td>
                       <td>{committees.find((c) => c.id === d.committee_id)?.abbreviation ?? '—'}</td>
                       <td className="text-right">
                         {canManage && (
@@ -223,12 +229,6 @@ export default function DelegationsPage() {
                     required
                     value={newDelegate[del.id]?.full_name ?? ''}
                     onChange={(e) => setNewDelegate((d) => ({ ...d, [del.id]: { ...d[del.id], full_name: e.target.value } }))}
-                  />
-                  <input
-                    className="input max-w-40"
-                    placeholder="Country flag (emoji)"
-                    value={newDelegate[del.id]?.country_flag ?? ''}
-                    onChange={(e) => setNewDelegate((d) => ({ ...d, [del.id]: { ...d[del.id], country_flag: e.target.value } }))}
                   />
                   <input
                     className="input max-w-40"

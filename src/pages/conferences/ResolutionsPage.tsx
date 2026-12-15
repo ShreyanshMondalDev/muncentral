@@ -259,8 +259,10 @@ function AmendmentsPanel({ resolution, canPropose, isStaff }: { resolution: Reso
       supabase.from('amendments').select('*').eq('resolution_id', resolution.id).order('created_at', { ascending: false }),
       versionId ? supabase.from('resolution_clauses').select('*').eq('resolution_version_id', versionId).order('ordinal') : Promise.resolve({ data: [], error: null }),
     ]);
-    if (aRes.error) setError(aRes.error.message); else setAmendments(aRes.data ?? []);
-    if (cRes.error) setError(cRes.error.message); setClauses(cRes.data ?? []);
+    if (aRes.error) setError(aRes.error.message);
+    else setAmendments(aRes.data ?? []);
+    if (cRes.error) setError(cRes.error.message);
+    setClauses(cRes.data ?? []);
   }, [resolution.id, activeVersionOf]);
 
   useEffect(() => { load(); }, [load]);
@@ -275,7 +277,9 @@ function AmendmentsPanel({ resolution, canPropose, isStaff }: { resolution: Reso
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setError('Please sign in again to propose an amendment.'); return; }
     const { error: err } = await supabase.from('amendments').insert({ resolution_id: resolution.id, amendment_type: draft.amendment_type, clause_ordinal: draft.clause_ordinal ? Number(draft.clause_ordinal) : null, text: draft.text.trim(), proposed_by: user.id });
-    if (err) setError(err.message); else setDraft({ amendment_type: 'ADDITIVE', clause_ordinal: '', text: '' }); await load();
+    if (err) setError(err.message);
+    else setDraft({ amendment_type: 'ADDITIVE', clause_ordinal: '', text: '' });
+    await load();
   };
 
   const decide = async (id: string, status: 'ACCEPTED' | 'REJECTED') => { const { error: err } = await supabase.from('amendments').update({ status }).eq('id', id); if (err) setError(err.message); await load(); };
@@ -288,7 +292,7 @@ function AmendmentsPanel({ resolution, canPropose, isStaff }: { resolution: Reso
       <ul className="mt-3 space-y-2">
         {amendments.map((a) => (
           <li key={a.id} className="flex items-start justify-between gap-2 rounded border border-navy-100 p-3 text-sm">
-            <div><p class="font-medium text-navy-800">{a.amendment_type}{a.clause_ordinal ? ` · clause ${a.clause_ordinal}` : ''}</p><p className="text-navy-600">{a.text}</p></div>
+            <div><p className="font-medium text-navy-800">{a.amendment_type}{a.clause_ordinal ? ` · clause ${a.clause_ordinal}` : ''}</p><p className="text-navy-600">{a.text}</p></div>
             <div className="flex items-center gap-1"><StatusBadge status={a.status} />{isStaff && a.status === 'PENDING' && (<><button className="btn-ghost btn-sm" onClick={() => decide(a.id, 'ACCEPTED')}>Accept</button><button className="btn-ghost btn-sm" onClick={() => decide(a.id, 'REJECTED')}>Reject</button></>)}{a.status === 'PENDING' && canPropose && a.proposed_by === authorUserId && <button className="btn-ghost btn-sm" onClick={() => withdraw(a.id)}>Withdraw</button>}</div>
           </li>
         ))}
@@ -316,7 +320,8 @@ function CommentsPanel({ resolution }: { resolution: Resolution }) {
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.from('resolution_comments').select('*, author:profiles(display_name)').eq('resolution_id', resolution.id).order('created_at', { ascending: true });
-    if (err) setError(err.message); setComments((data as unknown as Array<ResolutionComment & { author?: Profile | null }>) ?? []);
+    if (err) setError(err.message);
+    setComments((data as unknown as Array<ResolutionComment & { author?: Profile | null }>) ?? []);
   }, [resolution.id]);
 
   useEffect(() => { load(); }, [load]);

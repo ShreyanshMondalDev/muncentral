@@ -3,6 +3,7 @@ import { useParams, useOutletContext, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Field, SubmitButton, ErrorBanner, useSubmit, Spinner, EmptyState } from '@/components/ui';
 import { StatusBadge, formatDateTime } from '@/components/badges';
+import { countryFlag } from '@/lib/flags';
 import { useConferenceRoles } from '@/hooks/useConferenceRoles';
 import type { Conference, Delegate, Committee, PositionPaper, Session } from '@/types/db';
 import { Megaphone } from 'lucide-react';
@@ -195,7 +196,7 @@ function DelegateCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-serif text-lg font-semibold">
-            {delegate.country_name ?? delegate.full_name}
+            {delegate.country_name ? `${countryFlag(delegate.country_name)} ${delegate.country_name}` : delegate.full_name}
             {delegate.country_name ? ` — ${delegate.full_name}` : ''}
           </h2>
           <p className="text-xs text-navy-400">
