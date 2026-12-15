@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Supabase sends the invitation email (link to set a password).
-    const { error: inviteErr } = await admin.auth.inviteUserByEmail(delegate.email, {
+    const { error: inviteErr } = await admin.auth.admin.inviteUserByEmail(delegate.email, {
       data: {
         display_name: delegate.full_name,
         country_name: delegate.country_name ?? '',
